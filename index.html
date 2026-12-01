@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chrome Dino Remake</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background-color: #f7f7f7;
+      font-family: 'Courier New', Courier, monospace;
+      transition: background-color 0.5s;
+    }
+    body.night {
+      background-color: #181818;
+      color: #f7f7f7;
+    }
+    canvas {
+      border-bottom: 2px solid #535353;
+      background-color: transparent;
+      max-width: 100%;
+    }
+    body.night canvas {
+      border-bottom-color: #acacac;
+    }
+    .instructions {
+      margin-top: 15px;
+      color: #535353;
+      font-size: 14px;
+    }
+    body.night .instructions {
+      color: #acacac;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas" width="800" height="250"></canvas>
+  <div class="instructions">Press <b>SPACE</b> or <b>UP</b> to Jump | <b>DOWN</b> to Duck</div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Game state variables
+    let gameSpeed = 6;
+    let gravity = 0.6;
+    let score = 0;
+    let highScore = localStorage.getItem('dinoHighScore') || 0;
+    let isGameOver = false;
+    let isStarted = false;
+    let frameCount = 0;
+
+    // Input tracking
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if ((e.code === 'Space' || e.code === 'ArrowUp') && !isStarted) {
+        isStarted = true;
+      }
+      if ((e.code === 'Space' || e.code === 'ArrowUp') && isGameOver) {
+        resetGame();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // Touch support for mobile
+    window.addEventListener('touchstart', () => {
+      if (!isStarted) isStarted = true;
+      else if (isGameOver) resetGame();
+      else dino.jump();
+    });
+
+    // Dino Object
+    const dino = {
+      x: 50,
+      y: 200,
+      w: 40,
+      h: 44,
+      originalH: 44,
+      duckH: 26,
+      dy: 0,
+      jumpForce: 12,
+      grounded: false,
+
+      draw() {
+        ctx.fillStyle = document.body.classList.contains('night') ? '#f7f7f7' : '#535353';
+        
+        // Simple pixel-art style Dino
+        if (this.h === this.duckH) {
+          // Ducking posture
+          ctx.fillRect(this.x, this.y, this.w + 12, this.h);
+          // Eye
+          ctx.fillStyle = document.body.classList.contains('night') ? '#181818' : '#f7f7f7';
+          ctx.fillRect(this.x + 38, this.y + 4, 4, 4);
+        } else {
+          // Standing/Jumping posture
+          ctx.fillRect(this.x + 12, this.y, 28, 22); // Head
+          ctx.fillRect(this.x, this.y + 18, 26, 18);  // Body
+          ctx.fillRect(this.x + 26, this.y + 22, 8, 4); // Arm
+          
+          // Eye
+          ctx.fillStyle = document.body.classList.contains('night') ? '#181818' : '#f7f7f7';
+          ctx.fillRect(this.x + 20, this.y + 4, 4, 4);
+
+          // Animated Legs
+          ctx.fillStyle = document.body.classList.contains('night') ? '#f7f7f7' : '#535353';
+          if (!this.grounded || Math.floor(frameCount / 6) % 2 === 0) {
+            ctx.fillRect(this.x + 6, this.y + 36, 6, 8);
+          } else {
+            ctx.fillRect(this.x + 16, this.y + 36, 6, 8);
+          }
+        }
+      },
+
+      jump() {
+        if (this.grounded) {
+          this.dy = -this.jumpForce;
+          this.grounded = false;
+        }
+      },
+
+      update() {
+        // Jump input
+        if (keys['Space'] || keys['ArrowUp']) {
+          this.jump();
+        }
+
+        // Duck input
+        if (keys['ArrowDown'] && this.grounded) {
+          this.h = this.duckH;
+        } else {
+          this.h = this.originalH;
+        }
+
+        // Apply gravity
+        this.y += this.dy;
+        if (this.y + this.h < canvas.height) {
+          this.dy += gravity;
+          this.grounded = false;
+        } else {
+          this.dy = 0;
+          this.grounded = true;
+          this.y = canvas.height - this.h;
+        }
+
+        this.draw();
+      }
+    };
+
+    // Obstacles Array & Class
+    let obstacles = [];
+    class Obstacle {
+      constructor() {
+        this.x = canvas.width;
+        this.isBird = score > 250 && Math.random() < 0.3; // Birds appear after 250 pts
+
+        if (this.isBird) {
+          this.w = 36;
+          this.h = 24;
+          // Birds fly at high, mid, or low altitude
+          const heights = [canvas.height - 30, canvas.height - 55, canvas.height - 85];
+          this.y = heights[Math.floor(Math.random() * heights.length)];
+        } else {
+          // Cactus variations
+          const types = [
+            { w: 18, h: 38 }, // Small single
+            { w: 24, h: 50 }, // Tall single
+            { w: 42, h: 38 }  // Cluster
+          ];
+          const type = types[Math.floor(Math.random() * types.length)];
+          this.w = type.w;
+          this.h = type.h;
+          this.y = canvas.height - this.h;
+        }
+      }
+
+      draw() {
+        ctx.fillStyle = document.body.classList.contains('night') ? '#f7f7f7' : '#535353';
+        if (this.isBird) {
+          // Bird body
+          ctx.fillRect(this.x, this.y + 8, this.w, 10);
+          // Flapping wings
+          if (Math.floor(frameCount / 10) % 2 === 0) {
+            ctx.fillRect(this.x + 10, this.y, 12, 8);
+          } else {
+            ctx.fillRect(this.x + 10, this.y + 18, 12, 6);
+          }
+        } else {
+          // Cactus
+          ctx.fillRect(this.x, this.y, this.w, this.h);
+        }
+      }
+
+      update() {
+        this.x -= gameSpeed;
+        this.draw();
+      }
+    }
+
+    // Spawn logic
+    let nextSpawnTimer = 0;
+    function handleObstacles() {
+      nextSpawnTimer--;
+      if (nextSpawnTimer <= 0) {
+        obstacles.push(new Obstacle());
+        // Randomize distance between obstacles based on current speed
+        nextSpawnTimer = Math.floor(Math.random() * 60) + (550 / gameSpeed);
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        let obs = obstacles[i];
+        obs.update();
+
+        // Hitbox forgiveness (4px padding so grazing edges feels fair)
+        let dinoW = dino.h === dino.duckH ? dino.w + 12 : dino.w;
+        if (
+          dino.x + 4 < obs.x + obs.w - 4 &&
+          dino.x + dinoW - 4 > obs.x + 4 &&
+          dino.y + 4 < obs.y + obs.h - 4 &&
+          dino.y + dino.h - 4 > obs.y + 4
+        ) {
+          gameOver();
+        }
+
+        // Remove off-screen obstacles
+        if (obs.x + obs.w < 0) {
+          obstacles.splice(i, 1);
+        }
+      }
+    }
+
+    function drawUI() {
+      ctx.fillStyle = document.body.classList.contains('night') ? '#f7f7f7' : '#535353';
+      ctx.font = 'bold 20px "Courier New", Courier, monospace';
+      ctx.textAlign = 'right';
+
+      let formattedScore = String(Math.floor(score)).padStart(5, '0');
+      let formattedHigh = String(Math.floor(highScore)).padStart(5, '0');
+      ctx.fillText(`HI ${formattedHigh}  ${formattedScore}`, canvas.width - 20, 35);
+
+      if (!isStarted) {
+        ctx.textAlign = 'center';
+        ctx.fillText('PRESS SPACE TO START', canvas.width / 2, canvas.height / 2);
+      }
+
+      if (isGameOver) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 28px "Courier New", Courier, monospace';
+        ctx.fillText('G A M E   O V E R', canvas.width / 2, canvas.height / 2 - 15);
+        ctx.font = '16px "Courier New", Courier, monospace';
+        ctx.fillText('Press Space to Restart', canvas.width / 2, canvas.height / 2 + 15);
+      }
+    }
+
+    function gameOver() {
+      isGameOver = true;
+      if (score > highScore) {
+        highScore = Math.floor(score);
+        localStorage.setItem('dinoHighScore', highScore);
+      }
+    }
+
+    function resetGame() {
+      obstacles = [];
+      score = 0;
+      gameSpeed = 6;
+      isGameOver = false;
+      nextSpawnTimer = 0;
+      document.body.classList.remove('night');
+      animate();
+    }
+
+    // Main Game Loop
+    function animate() {
+      if (isGameOver) {
+        drawUI();
+        return;
+      }
+
+      requestAnimationFrame(animate);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!isStarted) {
+        dino.draw();
+        drawUI();
+        return;
+      }
+
+      frameCount++;
+      score += 0.15;
+      gameSpeed += 0.0015; // Gradually speed up
+
+      // Toggle Night Mode every 500 points
+      if (Math.floor(score) % 1000 >= 500) {
+        document.body.classList.add('night');
+      } else {
+        document.body.classList.remove('night');
+      }
+
+      dino.update();
+      handleObstacles();
+      drawUI();
+    }
+
+    // Start loop
+    animate();
+  </script>
+</body>
+</html>
