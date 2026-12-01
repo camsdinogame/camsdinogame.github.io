@@ -18,12 +18,43 @@
       height: 100vh;
       background-color: #f7f7f7;
       font-family: 'Courier New', Courier, monospace;
-      transition: background-color 0.5s;
+      transition: background-color 0.5s, color 0.5s;
+      position: relative;
     }
     body.night {
       background-color: #181818;
       color: #f7f7f7;
     }
+
+    /* Home / Redirect Button */
+    .home-btn {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      background-color: transparent;
+      color: #535353;
+      border: 2px solid #535353;
+      padding: 8px 14px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .home-btn:hover {
+      background-color: #535353;
+      color: #f7f7f7;
+    }
+    body.night .home-btn {
+      color: #acacac;
+      border-color: #acacac;
+    }
+    body.night .home-btn:hover {
+      background-color: #f7f7f7;
+      color: #181818;
+      border-color: #f7f7f7;
+    }
+
     canvas {
       border-bottom: 2px solid #535353;
       background-color: transparent;
@@ -44,6 +75,8 @@
 </head>
 <body>
 
+  <button class="home-btn" onclick="window.location.href='https://github.io'">← Back to Books4Cam</button>
+
   <canvas id="gameCanvas" width="800" height="250"></canvas>
   <div class="instructions">Press <b>SPACE</b> or <b>UP</b> to Jump | <b>DOWN</b> to Duck</div>
 
@@ -63,6 +96,9 @@
     // Input tracking
     const keys = {};
     window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+        e.preventDefault(); // Prevents page scrolling or accidentally clicking buttons with Space
+      }
       keys[e.code] = true;
       if ((e.code === 'Space' || e.code === 'ArrowUp') && !isStarted) {
         isStarted = true;
@@ -76,7 +112,8 @@
     });
 
     // Touch support for mobile
-    window.addEventListener('touchstart', () => {
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
       if (!isStarted) isStarted = true;
       else if (isGameOver) resetGame();
       else dino.jump();
@@ -300,10 +337,10 @@
 
       frameCount++;
       score += 0.15;
-      gameSpeed += 0.0015; // Gradually speed up
+      gameSpeed += 0.0015; // Gradually increase difficulty
 
-      // Toggle Night Mode every 500 points
-      if (Math.floor(score) % 1000 >= 500) {
+      // Toggle Night Mode every 700 points
+      if (Math.floor(score / 700) % 2 === 1) {
         document.body.classList.add('night');
       } else {
         document.body.classList.remove('night');
@@ -314,7 +351,7 @@
       drawUI();
     }
 
-    // Start loop
+    // Start initial loop
     animate();
   </script>
 </body>
